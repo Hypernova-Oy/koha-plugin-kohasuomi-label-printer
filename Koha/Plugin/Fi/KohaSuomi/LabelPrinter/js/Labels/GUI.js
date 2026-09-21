@@ -756,7 +756,8 @@ Labels.GUI.Tooltip = function (parentElem, params) {
         return $(html);
     }
     this._bindEvents = function (htmlElem) {
-        htmlElem.draggable();
+        // The dimensions bar is pinned to the top of the viewport (position: fixed),
+        // so it no longer needs to be draggable.
         htmlElem.children("input").change(function (event) {
             var object = Labels.GUI.getActive();
             var dim = {}; var pos = {};

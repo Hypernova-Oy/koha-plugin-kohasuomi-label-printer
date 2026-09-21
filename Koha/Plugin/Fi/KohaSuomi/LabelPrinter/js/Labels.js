@@ -176,11 +176,52 @@ Labels.Sheets.getNewId = function () {
     var keys = Object.keys(Labels.Sheets.sheets);
     var maxId = 0;
     keys.forEach(function(element, index, array) {
-        if (maxId < element) {
-            maxId = element;
+        var numericId = parseInt(element, 10);
+        if (maxId < numericId) {
+            maxId = numericId;
         }
     });
-    return parseInt(maxId)+1;
+    return maxId+1;
+}
+Labels.Sheets.remapImportedIds = function (sheet) {
+    var regionIdMap = {};
+    var items = sheet.items || [];
+    var i, r, e;
+
+    // First pass: assign fresh region and element ids, recording region remaps.
+    for (i = 0; i < items.length; i++) {
+        var regions = items[i].regions || [];
+        for (r = 0; r < regions.length; r++) {
+            var region = regions[r];
+            var oldRegionId = region.id;
+            region.id = Labels.Regions.nextRegionId();
+            regionIdMap[oldRegionId] = region.id;
+
+            var elements = region.elements || [];
+            for (e = 0; e < elements.length; e++) {
+                elements[e].id = Labels.Elements.nextElementId();
+            }
+        }
+    }
+
+    // Second pass: remap cloneOfId references using the completed map.
+    for (i = 0; i < items.length; i++) {
+        var regions2 = items[i].regions || [];
+        for (r = 0; r < regions2.length; r++) {
+            var region2 = regions2[r];
+            if (region2.cloneOfId) {
+                if (regionIdMap[region2.cloneOfId] !== undefined) {
+                    region2.cloneOfId = regionIdMap[region2.cloneOfId];
+                }
+                else {
+                    // Dangling reference (corrupt import): clear it.
+                    region2.cloneOfId = null;
+                }
+            }
+        }
+    }
+
+    return sheet;
 }
 Labels.Sheet = function(parentElem, params) {
     this.name = params.name;
@@ -307,10 +348,10 @@ Labels.Sheet = function(parentElem, params) {
             dim = {};
         }
         if (dim.width) {
-            this.htmlElem.css("width", dim.width+"mm");
+            this.htmlElem.css("width", Labels.GUI.mmToPx(dim.width)+"px");
         }
         if (dim.height) {
-            this.htmlElem.css("height",dim.height+"mm");
+            this.htmlElem.css("height",Labels.GUI.mmToPx(dim.height)+"px");
         }
         this.dimensions = dim;
     }
@@ -439,20 +480,24 @@ Labels.Item = function(sheet, params) {
 Labels.Regions = {};
 Labels.Regions.regions = {}; //Keep track of all the regions.
 Labels.Regions.regionIdDispenser = 1;
+Labels.Regions.nextRegionId = function () {
+    var id;
+    do {
+        id = Labels.Regions.regionIdDispenser++;
+    } while (Labels.Regions.regions[id]);
+    return id;
+}
 Labels.Regions.dispenseRegionId = function (existingId) {
-    if (existingId) {
-        if (existingId >= Labels.Regions.regionIdDispenser) {
-            Labels.Regions.regionIdDispenser = existingId+1;
-            return existingId;
+    // Reuse an existing id only when it is free; otherwise allocate a fresh one
+    // so we never silently overwrite another region.
+    if (existingId && !Labels.Regions.regions[existingId]) {
+        var numericId = parseInt(existingId, 10);
+        if (numericId >= Labels.Regions.regionIdDispenser) {
+            Labels.Regions.regionIdDispenser = numericId + 1;
         }
-        else {
-            console.warn("Region ID "+existingId+" is less than the dispenser ID "+Labels.Regions.regionIdDispenser+".");
-            return existingId;
-        }
+        return existingId;
     }
-    else {
-        return Labels.Regions.regionIdDispenser++;
-    }
+    return Labels.Regions.nextRegionId();
 }
 Labels.Region = function(item, params) {
     this.id = Labels.Regions.dispenseRegionId(params.id);
@@ -498,10 +543,10 @@ Labels.Region = function(item, params) {
             dim = {};
         }
         if (dim.width) {
-            this.htmlElem.css("width", dim.width+"mm");
+            this.htmlElem.css("width", Labels.GUI.mmToPx(dim.width)+"px");
         }
         if (dim.height) {
-            this.htmlElem.css("height",dim.height+"mm");
+            this.htmlElem.css("height",Labels.GUI.mmToPx(dim.height)+"px");
         }
         this.dimensions = dim;
 
@@ -513,8 +558,8 @@ Labels.Region = function(item, params) {
         if (!pos) {
             pos = {top: 0, left: 0};
         }
-        this.htmlElem.css("top", pos.top+"mm");
-        this.htmlElem.css("left",pos.left+"mm");
+        this.htmlElem.css("top", Labels.GUI.mmToPx(pos.top)+"px");
+        this.htmlElem.css("left",Labels.GUI.mmToPx(pos.left)+"px");
         this.position = pos;
     }
     this.setSpacings = function (dim, pos) {
@@ -567,7 +612,7 @@ Labels.Region = function(item, params) {
     /* Removes a clone from this master Region */
     this.removeClone = function (cloneRegion) {
         var cloneIndexPosition = this.clones.indexOf(cloneRegion);
-        if (cloneIndexPosition) {
+        if (cloneIndexPosition !== -1) {
             this.clones.splice(cloneIndexPosition, 1);
         }
     }
@@ -703,12 +748,12 @@ Labels.Regions.getRegionIdFromElem = function (htmlElem) {
     return $(htmlElem).attr("id").replace("region","");
 }
 Labels.Regions.getRegionsIdOptionsHTMLElem = function () {
-    return `<option value=''></option>`+Object.values(Labels.Regions.regions).sort((a,b) => (a.item.index*1000 + a.id) - (b.item.index*1000 + b.id)).map((region) => `<option value="${region.id}">Item: ${region.item.index}, Region: ${region.id}, Elements: ${region.elements.length}</option>`).join("");
+    return `<option value=''></option>`+Object.values(Labels.Regions.regions).sort((a,b) => (a.item.index*1000 + a.id) - (b.item.index*1000 + b.id)).map((region) => `<option value="${region.id}">Item: ${region.item.index}, Region: ${region.id}, Elements: ${Object.keys(region.elements).length}</option>`).join("");
 }
 
 //Package Labels.Element
 Labels.Element = function(region, params) {
-    this.id = (region.item.sheet.id*100000)+Labels.Elements.elementIdDispenser++;
+    this.id = Labels.Elements.nextElementId();
     this.boundingBox = (params.boundingBox == "true" || params.boundingBox == true) ? true : false;
     this.region = region;
     this.region.addElement(this);
@@ -758,10 +803,10 @@ Labels.Element = function(region, params) {
             dim = {};
         }
         if (dim.width) {
-            this.htmlElem.css("width", dim.width+"mm");
+            this.htmlElem.css("width", Labels.GUI.mmToPx(dim.width)+"px");
         }
         if (dim.height) {
-            this.htmlElem.css("height",dim.height+"mm");
+            this.htmlElem.css("height",Labels.GUI.mmToPx(dim.height)+"px");
         }
         this.dimensions = dim;
     }
@@ -769,8 +814,8 @@ Labels.Element = function(region, params) {
         if (!pos) {
             pos = {top: 0, left: 0};
         }
-        this.htmlElem.css("top", pos.top+"mm");
-        this.htmlElem.css("left",pos.left+"mm");
+        this.htmlElem.css("top", Labels.GUI.mmToPx(pos.top)+"px");
+        this.htmlElem.css("left",Labels.GUI.mmToPx(pos.left)+"px");
         this.position = pos;
     }
     this.setSpacings = function (dim, pos) {
@@ -809,7 +854,14 @@ Labels.Element = function(region, params) {
 //Package Labels.Elements
 Labels.Elements = {};
 Labels.Elements.elements = {};
-Labels.Elements.elementIdDispenser = 0;
+Labels.Elements.elementIdDispenser = 1;
+Labels.Elements.nextElementId = function () {
+    var id;
+    do {
+        id = Labels.Elements.elementIdDispenser++;
+    } while (Labels.Elements.elements[id]);
+    return id;
+}
 Labels.Elements.createHtmlElement = function (element) {
     var elementElem = $('<div/>', {
                 class: "element",

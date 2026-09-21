@@ -88,6 +88,12 @@
                     <div id="regionDeleter" class="btn btn-danger">Delete</div>
                     <div id="saveSheet" class="btn btn-success">Save</div>
                     <div id="closeEditor" class="btn btn-default">Return</div>
+                    <div id="zoomControls" class="controlGroup">
+                      <h4>Zoom</h4>
+                      <button id="zoomOut" type="button" class="btn btn-default">-</button>
+                      <span id="zoomLabel">100%</span>
+                      <button id="zoomIn" type="button" class="btn btn-default">+</button>
+                    </div>
                   </div>
                   <div id="regionControls">
 

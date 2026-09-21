@@ -17,6 +17,12 @@ $("#sc_scaleButton").click(function() {
     var scaleFactor = $("#sc_scaleFactor").val();
     Labels.Sheets.getActiveSheet().scale(scaleFactor);
 });
+$("#zoomIn").click(function() {
+    Labels.GUI.setZoom(Labels.GUI.zoomFactor + 0.25);
+});
+$("#zoomOut").click(function() {
+    Labels.GUI.setZoom(Labels.GUI.zoomFactor - 0.25);
+});
 $("#sc_imageUpload").change(function() {
     var input = this;
     var file = input.files[0];

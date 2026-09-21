@@ -71,7 +71,7 @@ Labels.GUI.getActive = function () {
 Labels.GUI.reorientOffsetToParent = function (parent, element, offset) {
     var newpos = Labels.GUI.reorientOffset( $(parent).offset(), offset );
 
-    element.css({"top": newpos.top+"mm", "left": newpos.left+"mm"});
+    element.css({"top": Labels.GUI.mmToPx(newpos.top)+"px", "left": Labels.GUI.mmToPx(newpos.left)+"px"});
 }
 Labels.GUI.reorientOffset = function (offset1, offset2) {
     var newpos = {};
@@ -87,11 +87,32 @@ Labels.GUI.reorientOffset = function (offset1, offset2) {
     newpos.top = Labels.GUI.pxToMm(newpos.top);
     return newpos;
 }
+Labels.GUI.zoomFactor = 1;
 Labels.GUI.pxToMm = function (pixels) {
-    return (parseFloat(pixels) / 96 * 25.4).toFixed(2);
+    return (parseFloat(pixels) / Labels.GUI.zoomFactor / 96 * 25.4).toFixed(2);
 }
 Labels.GUI.mmToPx = function (mm) {
-    return (parseFloat(mm) * 96 / 25.4).toFixed(2);
+    return (parseFloat(mm) * Labels.GUI.zoomFactor * 96 / 25.4).toFixed(2);
+}
+Labels.GUI.setZoom = function (factor) {
+    factor = parseFloat(factor);
+    if (!factor || factor < 0.25) factor = 0.25;
+    if (factor > 5) factor = 5;
+    Labels.GUI.zoomFactor = factor;
+    $("#zoomLabel").text(Math.round(factor * 100) + "%");
+
+    // Re-render every sheet (active and detached) at the new zoom factor.
+    Object.values(Labels.Sheets.sheets).forEach(function (sheet) {
+        sheet.setDimensions(sheet.dimensions);
+        sheet.items.forEach(function (item) {
+            Object.values(item.regions).forEach(function (region) {
+                region.setSpacings(region.dimensions, region.position);
+                Object.values(region.elements).forEach(function (element) {
+                    element.setSpacings(element.dimensions, element.position);
+                });
+            });
+        });
+    });
 }
 Labels.GUI.pxTrim = function (cssString) {
     return parseFloat(cssString.replace(/px$/g, ""));
@@ -257,6 +278,10 @@ Labels.GUI.SheetList.importSheet = function (sheetname, username, userid, file) 
     sheet.author.userid = username;
     sheet.author.borrowernumber = parseInt(userid);
     sheet.id = Labels.Sheets.getNewId().toString();
+
+    // Assign fresh, collision-free ids to regions and elements, and remap
+    // cloneOfId references, since the imported file may reuse ids from elsewhere.
+    Labels.Sheets.remapImportedIds(sheet);
 
     var response = Labels.Sheets.importToREST(sheet);
 

@@ -14,6 +14,8 @@ use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Sheet::Position;
 use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Sheet::Region;
 use MIME::Base64 qw(encode_base64);
 use t::Lib;
+use GD;
+use PDF::Reuse;
 
 subtest("Scenario: Create image from base64", sub {
   plan tests => 2;
@@ -103,6 +105,33 @@ subtest("Scenario: image element with non-JPEG data source is rejected", sub {
   };
   ok($@, "Element construction dies on non-JPEG image data source");
   like($@, qr/\[element999\]/, "Error identifies the failing element");
+});
+
+subtest("Scenario: embedded image XObject declares pixel dimensions", sub {
+  plan tests => 3;
+
+  my $file = "/tmp/label-printer-image-test-$$.pdf";
+  my $gd = GD::Image->new(10, 20, 1);
+  $gd->colorAllocate(200, 30, 30);
+  my $jpeg = $gd->jpeg(90);
+  my $base64 = encode_base64($jpeg, '');
+
+  PDF::Reuse::prFile($file);
+  my $sheet = t::Lib::mockSheet();
+  my $element = $sheet->getRegionById(43)->getElements()->[0];
+  $element->setCustomAttr('scale=1'); # display size differs from pixel size (the regression case)
+  Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceFormatter::public_image({ text => $base64 }, $element);
+  PDF::Reuse::prEnd();
+
+  open(my $fh, '<:raw', $file) or die "open $file: $!";
+  my $pdf = do { local $/; <$fh> };
+  close($fh);
+  unlink($file);
+
+  my $ok = $pdf =~ m{/Subtype/Image.*?/Width (\S+) /Height (\S+) /BitsPerComponent}s;
+  ok($ok, "Image XObject has /Width and /Height");
+  is($1, "10", "Image XObject /Width equals the integer pixel width");
+  is($2, "20", "Image XObject /Height equals the integer pixel height");
 });
 
 done_testing();

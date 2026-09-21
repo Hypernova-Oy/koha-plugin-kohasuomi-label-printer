@@ -207,10 +207,14 @@ sub public_twoLinerShrink {
 
 sub public_image {
     my ($data, $element) = @_;
-    my ($width, $height, $x, $y, $img) = _calculateImageDetails($data, $element);
-    my $intName = PDF::Reuse::prJpeg($img->normalizedData(), $width, $height, 1);
+    my ($displayWidth, $displayHeight, $x, $y, $img) = _calculateImageDetails($data, $element);
+
+    # The image dictionary /Width and /Height must be the actual pixel dimensions
+    # (integers), while the cm-matrix below carries the display size.
+    my $intName = PDF::Reuse::prJpeg($img->normalizedData(), $img->width, $img->height, 1);
+
     my $str = "q\n";
-    $str   .= "$width 0 0 $height $x $y cm\n";
+    $str   .= "$displayWidth 0 0 $displayHeight $x $y cm\n";
     $str   .= "/$intName Do\n";
     $str   .= "Q\n";
     prAdd($str);

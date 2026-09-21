@@ -17,6 +17,30 @@ $("#sc_scaleButton").click(function() {
     var scaleFactor = $("#sc_scaleFactor").val();
     Labels.Sheets.getActiveSheet().scale(scaleFactor);
 });
+$("#sc_imageUpload").change(function() {
+    var input = this;
+    var file = input.files[0];
+    if (!file) return;
+
+    var isJpeg = (file.type === "image/jpeg" || file.type === "image/jpg")
+        || /\.jpe?g$/i.test(file.name);
+    if (!isJpeg) {
+        alert("Only JPEG images are supported for the image formatter.");
+        input.value = "";
+        return;
+    }
+
+    var reader = new FileReader();
+    reader.onload = function(event) {
+        var dataUrl = event.target.result;
+        var base64 = dataUrl.substring(dataUrl.indexOf(",") + 1);
+        // Store as a quoted static text selector, matching the image data source format.
+        $("#sc_dataFormat").val("image").change();
+        $("#sc_dataSource").val('"' + base64 + '"').change();
+        input.value = "";
+    };
+    reader.readAsDataURL(file);
+});
 $("#importNew").click(function() {
     var name = $("#importName").val();
     var username = $("#importUsername").val();

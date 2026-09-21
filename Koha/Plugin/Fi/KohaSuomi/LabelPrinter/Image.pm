@@ -21,6 +21,9 @@ use Modern::Perl;
 use strict;
 use warnings;
 
+use GD;
+use MIME::Base64;
+
 use Koha::Exceptions;
 
 use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Logger;
@@ -37,16 +40,135 @@ sub data {return $_[0]->{data}}
 sub width {return $_[0]->{width}}
 sub height {return $_[0]->{height}}
 
-sub getJpgDimensions { my ($self) = @_;
-  # Thanks claude.ai
-  # Extract width and height
-  # Look for SOF0 marker (0xFFC0)
-  if ($self->data =~ /\xFF[\xC0\xC1\xC2\xC3\xC5\xC6\xC7\xC9\xCA\xCB\xCD\xCE\xCF].{3}(.{2})(.{2})/s) {
-      my $height = unpack('n', $1);
-      my $width = unpack('n', $2);
-      return ($width, $height);
-  }
-  return (undef, undef);
+sub getJpgDimensions {
+    my ($self) = @_;
+    my $frame = $self->_frameHeader();
+    return (undef, undef) unless $frame;
+    return ($frame->{width}, $frame->{height});
+}
+
+=head2 isJpeg
+
+Returns 1 when the data is a JPEG image (starts with SOI and contains a
+frame header), 0 otherwise.
+
+=cut
+
+sub isJpeg {
+    my ($self) = @_;
+    return 0 unless defined $self->data && length($self->data) > 4;
+    return 0 unless substr($self->data, 0, 2) eq "\xFF\xD8";
+    return ($self->_frameHeader()) ? 1 : 0;
+}
+
+=head2 isProgressive
+
+Returns 1 when the JPEG uses progressive DCT encoding (SOF2 and friends),
+which Chromium/Edge's PDF renderer (PDFium) mis-decodes when embedded as
+a DCTDecode stream. This is the "interlacing" some browsers exhibit.
+
+=cut
+
+sub isProgressive {
+    my ($self) = @_;
+    my $frame = $self->_frameHeader();
+    return 0 unless $frame;
+    return ($frame->{marker} == 0xC2 || $frame->{marker} == 0xC6
+         || $frame->{marker} == 0xCA || $frame->{marker} == 0xCE) ? 1 : 0;
+}
+
+=head2 normalizedData
+
+Returns JPEG data that is safe to embed in a PDF for all browsers:
+a baseline (SOF0) JPEG with a JFIF density of 72 DPI.
+
+Progressive images are re-encoded to baseline via GD (lossy, quality 100).
+Baseline images only get a lossless JFIF density metadata patch.
+
+=cut
+
+sub normalizedData {
+    my ($self) = @_;
+    return $self->{normalizedData} if $self->{normalizedData};
+
+    unless ($self->isJpeg()) {
+        Koha::Exceptions::BadParameter->throw(error => __PACKAGE__."::normalizedData():> data is not a valid JPEG image");
+    }
+
+    my $data = $self->data;
+    if ($self->isProgressive()) {
+        my $gd = GD::Image->newFromJpegData($data);
+        unless ($gd) {
+            Koha::Exceptions::BadParameter->throw(error => __PACKAGE__."::normalizedData():> could not decode the progressive JPEG to re-encode it as baseline");
+        }
+        $data = $gd->jpeg(100);
+    }
+    $data = _setJfifDensity72($data);
+
+    $self->{normalizedData} = $data;
+    return $data;
+}
+
+# Walks the JPEG markers up to the first SOF (frame header) and returns
+# its marker code and pixel dimensions, or undef when no frame is found.
+sub _frameHeader {
+    my ($self) = @_;
+    my $data = $self->data;
+    return undef unless defined $data && length($data) > 4;
+    return undef unless substr($data, 0, 2) eq "\xFF\xD8";
+
+    my $len = length($data);
+    my $pos = 2;
+    while ($pos + 4 <= $len) {
+        return undef unless ord(substr($data, $pos, 1)) == 0xFF;
+        my $marker = ord(substr($data, $pos + 1, 1));
+        return undef if $marker == 0xD9 || $marker == 0xDA; # EOI/SOS before any frame
+        if ($marker == 0xFF) { $pos += 1; next; }            # fill byte
+        if ($marker == 0x01 || ($marker >= 0xD0 && $marker <= 0xD7)) {
+            $pos += 2;                                       # stand-alone marker, no length
+            next;
+        }
+        if ($marker >= 0xC0 && $marker <= 0xCF
+            && $marker != 0xC4 && $marker != 0xC8 && $marker != 0xCC) {
+            my $height = unpack('n', substr($data, $pos + 5, 2));
+            my $width  = unpack('n', substr($data, $pos + 7, 2));
+            return { marker => $marker, width => $width, height => $height };
+        }
+        my $segLen = unpack('n', substr($data, $pos + 2, 2));
+        $pos += 2 + $segLen;
+    }
+    return undef;
+}
+
+# Patches the JFIF APP0 header's density to 72 DPI (units=1). Returns the
+# unchanged data when no JFIF APP0 segment is present.
+sub _setJfifDensity72 {
+    my ($data) = @_;
+    return $data unless defined $data && length($data) > 4;
+    return $data unless substr($data, 0, 2) eq "\xFF\xD8";
+
+    my $len = length($data);
+    my $pos = 2;
+    while ($pos + 4 <= $len) {
+        return $data unless ord(substr($data, $pos, 1)) == 0xFF;
+        my $marker = ord(substr($data, $pos + 1, 1));
+        last if $marker == 0xD9 || $marker == 0xDA;
+        if ($marker == 0xFF) { $pos += 1; next; }
+        if ($marker == 0x01 || ($marker >= 0xD0 && $marker <= 0xD7)) {
+            $pos += 2;
+            next;
+        }
+        my $segLen = unpack('n', substr($data, $pos + 2, 2));
+        if ($marker == 0xE0 && $segLen >= 16 && substr($data, $pos + 4, 5) eq "JFIF\0") {
+            # JFIF payload: "JFIF\0"(5) version(2) units(1) Xdensity(2) Ydensity(2)
+            substr($data, $pos + 11, 1, "\x01");
+            substr($data, $pos + 12, 2, pack('n', 72));
+            substr($data, $pos + 14, 2, pack('n', 72));
+            return $data;
+        }
+        $pos += 2 + $segLen;
+    }
+    return $data;
 }
 
 sub _getDataFromPathOrData { my ($jpgPathOrData) = @_;

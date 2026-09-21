@@ -178,6 +178,10 @@
                       </label>
                     </li>
                     <li>
+                      <input type="file" id="sc_imageUpload" accept="image/jpeg"/>
+                      <label for="sc_imageUpload">Upload image (JPEG)</label>
+                    </li>
+                    <li>
                       <input type="text" size="15" id="sc_customAttr" placeholder="Custom attributes"/>
                     </li>
                     <li>

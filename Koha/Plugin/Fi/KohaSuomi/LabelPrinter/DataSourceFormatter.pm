@@ -208,7 +208,7 @@ sub public_twoLinerShrink {
 sub public_image {
     my ($data, $element) = @_;
     my ($width, $height, $x, $y, $img) = _calculateImageDetails($data, $element);
-    my $intName = PDF::Reuse::prJpeg($img->data, $width, $height, 1);
+    my $intName = PDF::Reuse::prJpeg($img->normalizedData(), $width, $height, 1);
     my $str = "q\n";
     $str   .= "$width 0 0 $height $x $y cm\n";
     $str   .= "/$intName Do\n";
@@ -217,8 +217,6 @@ sub public_image {
 }
 sub _calculateImageDetails {
     my ($data, $element) = @_;
-    use Carp;
-    Carp::cluck(Data::Dumper::Dumper($data));
     my $base64data = $data->{text};
     my $customAttr = $element->getCustomAttr();
     my $img = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Image->new($base64data);

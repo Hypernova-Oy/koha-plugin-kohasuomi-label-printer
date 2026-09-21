@@ -406,6 +406,13 @@ Labels.GUI.Controls.displayElementControls = function (element) {
     else {
         $("#sc_dataFormat").val("");
     }
+
+    // The image upload control is only relevant when the selected element uses
+    // the image formatter.
+    if (element.dataFormat === "image") {
+        $("#sc_imageUpload").parent().show();
+    }
+
     $("#sc_fontSize").parent().show();
     if (element.fontSize) {
         $("#sc_fontSize").val( element.fontSize );
@@ -463,6 +470,14 @@ Labels.GUI.Controls.handleControlChange = function (inputJqElem) {
         //or inject property
         var attribute = inputJqElem.attr("id").replace("sc_","");
         object[attribute] = value;
+    }
+    if (inputJqElem.attr("id") === "sc_dataFormat") {
+        if (object.dataFormat === "image") {
+            $("#sc_imageUpload").parent().show();
+        }
+        else {
+            $("#sc_imageUpload").parent().hide();
+        }
     }
     if (object.htmlElem.hasClass("exceptionTarget")) {
         object.htmlElem.removeClass("exceptionTarget");

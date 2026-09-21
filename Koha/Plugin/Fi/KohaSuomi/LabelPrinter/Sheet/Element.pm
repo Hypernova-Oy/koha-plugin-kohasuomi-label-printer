@@ -22,6 +22,7 @@ use Scalar::Util qw(blessed);
 
 use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager;
 use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Fonts;
+use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Sheet::Element::Image;
 
 use Koha::Exceptions;
 
@@ -122,6 +123,10 @@ sub setDataFormat {
     unless (Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager::hasDataFormatFunction($dataFormat)) {
         my @cc = caller(0);
         Koha::Exceptions::BadParameter->throw(error => $cc[3]."($dataFormat) Parameter 'dataFormat' is a function but such a function is not defined in the DataSourceFormat.pm ".$self->_exceptionId());
+    }
+
+    if ($dataFormat eq 'image') {
+        Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Sheet::Element::Image::validate($self);
     }
 }
 sub getDataFormat { return shift->{dataFormat}; }

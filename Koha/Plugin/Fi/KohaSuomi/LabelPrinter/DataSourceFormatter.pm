@@ -211,7 +211,13 @@ sub public_image {
 
     # The image dictionary /Width and /Height must be the actual pixel dimensions
     # (integers), while the cm-matrix below carries the display size.
-    my $intName = PDF::Reuse::prJpeg($img->normalizedData(), $img->width, $img->height, 1);
+    my $intName;
+    if ($img->isPng()) {
+        $intName = _embedPngWithAlpha($img);
+    }
+    else {
+        $intName = PDF::Reuse::prJpeg($img->normalizedData(), $img->width, $img->height, 1);
+    }
 
     my $str = "q\n";
     $str   .= "$displayWidth 0 0 $displayHeight $x $y cm\n";
@@ -219,12 +225,58 @@ sub public_image {
     $str   .= "Q\n";
     prAdd($str);
 }
+
+=head2 _embedPngWithAlpha
+
+Embeds a PNG preserving its alpha channel, since JPEG cannot carry transparency
+and PDF::Reuse::prJpeg produces plain DCTDecode images.
+
+The PNG's color planes are re-encoded as a JPEG, and its alpha channel becomes
+a FlateDecode-compressed grayscale /SMask image referenced from the image
+object. Both objects are written with PDF::Reuse::prObj, each allocating two
+fresh object numbers from the shared counter, so any number of images can be
+embedded into the same PDF. The image is registered in PDF::Reuse's %objRef
+under the returned internal name, so the page Resources-dictionary picks it up
+the same way as prJpeg-images.
+
+@PARAM1 Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Image, holding PNG data
+@RETURNS the internal image name, for "/$name Do" in the content stream
+
+=cut
+
+sub _embedPngWithAlpha {
+    my ($img) = @_;
+    my $jpeg    = $img->rgbJpeg();
+    my $alphaZ  = $img->alphaSmaskStream();
+    my ($w, $h) = ($img->width, $img->height);
+
+    my $smaskObjNr = $PDF::Reuse::objNr + 1;
+    my $imageObjNr = $PDF::Reuse::objNr + 2;
+    $PDF::Reuse::imageNr++;
+    my $name = 'Ig'.$PDF::Reuse::imageNr;
+
+    my $smaskObj = "$smaskObjNr 0 obj\n<</Type/XObject/Subtype/Image/Width $w/Height $h"
+                 . "/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode"
+                 . "/Length ".length($alphaZ).">>stream\n$alphaZ\nendstream\nendobj\n";
+    PDF::Reuse::prObj($smaskObjNr, $smaskObj);
+
+    my $imageObj = "$imageObjNr 0 obj\n<</Type/XObject/Subtype/Image/Name/$name/Width $w/Height $h"
+                 . "/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode"
+                 . "/SMask $smaskObjNr 0 R"
+                 . "/Length ".length($jpeg).">>stream\n$jpeg\nendstream\nendobj\n";
+    PDF::Reuse::prObj($imageObjNr, $imageObj);
+
+    $PDF::Reuse::objRef{$name} = $imageObjNr;
+    $PDF::Reuse::objNr = $imageObjNr;
+    return $name;
+}
+
 sub _calculateImageDetails {
     my ($data, $element) = @_;
     my $base64data = $data->{text};
     my $customAttr = $element->getCustomAttr();
     my $img = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Image->new($base64data);
-    my ($imgWidth, $imgHeight) = $img->getJpgDimensions();
+    my ($imgWidth, $imgHeight) = $img->getDimensions();
     my $elementWidth = $element->getPdfDimensions()->{width};
     my $elementHeight = $element->getPdfDimensions()->{height};
     my $x = $element->getPdfPosition()->{x};

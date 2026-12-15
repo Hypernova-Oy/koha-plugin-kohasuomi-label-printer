@@ -30,8 +30,10 @@ $("#sc_imageUpload").change(function() {
 
     var isJpeg = (file.type === "image/jpeg" || file.type === "image/jpg")
         || /\.jpe?g$/i.test(file.name);
-    if (!isJpeg) {
-        alert("Only JPEG images are supported for the image formatter.");
+    var isPng = (file.type === "image/png")
+        || /\.png$/i.test(file.name);
+    if (!isJpeg && !isPng) {
+        alert("Only JPEG and PNG images are supported for the image formatter. PNG preserves transparency.");
         input.value = "";
         return;
     }

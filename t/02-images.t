@@ -68,7 +68,7 @@ subtest("Scenario: Image doesn't get interlaced lines", sub {
   is($ydensity, 72, "Normalized image Y density is 72 DPI");
 });
 
-subtest("Scenario: non-JPEG data is rejected", sub {
+subtest("Scenario: normalizedData() is JPEG-only", sub {
   plan tests => 3;
 
   my $pngBase64 = encode_base64("\x89PNG\r\n\x1a\n" . ("\x00" x 16), '');
@@ -82,7 +82,7 @@ subtest("Scenario: non-JPEG data is rejected", sub {
   ok($@, "normalizedData() dies on non-JPEG data");
 });
 
-subtest("Scenario: image element with non-JPEG data source is rejected", sub {
+subtest("Scenario: image element with corrupt PNG data source is rejected", sub {
   plan tests => 2;
 
   my $pngBase64 = encode_base64("\x89PNG\r\n\x1a\n" . ("\x00" x 16), '');
@@ -132,6 +132,125 @@ subtest("Scenario: embedded image XObject declares pixel dimensions", sub {
   ok($ok, "Image XObject has /Width and /Height");
   is($1, "10", "Image XObject /Width equals the integer pixel width");
   is($2, "20", "Image XObject /Height equals the integer pixel height");
+});
+
+subtest("Scenario: PNG image with alpha channel", sub {
+  plan tests => 10;
+
+  my ($w, $h) = (20, 10);
+  my $src = GD::Image->new($w, $h, 1);
+  $src->alphaBlending(0);
+  $src->saveAlpha(1);
+  my $red = $src->colorAllocateAlpha(255, 0, 0, 0);       # opaque
+  my $transparent = $src->colorAllocateAlpha(0, 0, 0, 127); # fully transparent
+  $src->filledRectangle(0, 0, $w-1, $h-1, $red);
+  $src->filledRectangle(0, 0, 9, 9, $transparent);        # top-left quadrant fully transparent
+
+  my $img = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Image->new(encode_base64($src->png, ''));
+  ok($img->isPng(), "PNG image is detected as PNG");
+  ok(!$img->isJpeg(), "PNG image is not detected as JPEG");
+  is($img->width, $w, "PNG width comes from the IHDR chunk");
+  is($img->height, $h, "PNG height comes from the IHDR chunk");
+
+  my $smask = $img->alphaSmaskStream();
+  ok(defined $smask && length($smask) > 0, "An SMask stream is produced");
+  my $plane = Compress::Zlib::uncompress($smask);
+  ok(defined $plane, "The SMask stream is valid Flate-compressed data");
+  is(length($plane), $w*$h, "The uncompressed plane has w*h 8-bit samples");
+  is(ord(substr($plane, 0, 1)), 0, "A fully transparent pixel maps to 0");
+  is(ord(substr($plane, 5*$w + 15)), 255, "A fully opaque pixel maps to 255");
+
+  my $jpeg = $img->rgbJpeg();
+  ok(substr($jpeg, 0, 2) eq "\xFF\xD8", "The color planes are re-encoded as a JPEG");
+});
+
+subtest("Scenario: palette PNG keeps its binary transparency", sub {
+  plan tests => 4;
+
+  my $src = GD::Image->new(8, 8, 0); # palette image
+  my $red = $src->colorAllocate(255, 0, 0);
+  my $white = $src->colorAllocate(255, 255, 255);
+  $src->filledRectangle(0, 0, 7, 7, $red);
+  $src->filledRectangle(0, 0, 3, 7, $white);
+  $src->transparent($white); # tRNS: the white index is transparent
+
+  my $img = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Image->new(encode_base64($src->png, ''));
+  ok($img->isPng(), "Palette PNG is detected as PNG");
+  is($img->width, 8, "Palette PNG width");
+  my $plane = Compress::Zlib::uncompress($img->alphaSmaskStream());
+  is(ord(substr($plane, 4*8 + 0)), 0, "A tRNS-transparent palette pixel maps to 0");
+  is(ord(substr($plane, 4*8 + 5)), 255, "An opaque palette pixel maps to 255");
+});
+
+subtest("Scenario: image element accepts a PNG data source", sub {
+  plan tests => 2;
+
+  my $src = GD::Image->new(6, 6, 1);
+  $src->alphaBlending(0);
+  $src->saveAlpha(1);
+  $src->colorAllocateAlpha(10, 20, 30, 0);
+  $src->filledRectangle(0, 0, 5, 5, $src->colorAllocateAlpha(10, 20, 30, 0));
+  my $pngBase64 = encode_base64($src->png, '');
+
+  my $sheet = t::Lib::mockSheet();
+  my $region = $sheet->getRegionById(43);
+  my $element;
+  eval {
+    $element = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Sheet::Element->new($region, {
+      id => 998,
+      dimensions => { width => 20, height => 20 },
+      position => { left => 1, top => 1 },
+      boundingBox => 0,
+      dataSource => '"' . $pngBase64 . '"',
+      dataFormat => 'image',
+      fontSize => 12,
+      font => 'H',
+      customAttr => '',
+      colour => { r => 0, g => 0, b => 0, a => 1 },
+    });
+  };
+  ok(!$@, "Element construction accepts a valid PNG image: ".($@ // ''));
+  is($element->getDataSource(), '"'.$pngBase64.'"', "The PNG data source is stored as-is, preserving the alpha channel");
+});
+
+subtest("Scenario: embedded PNG XObjects carry SMask alpha channels", sub {
+  plan tests => 5;
+
+  my $file = "/tmp/label-printer-png-test-$$.pdf";
+  my ($w, $h) = (20, 10);
+  my $src = GD::Image->new($w, $h, 1);
+  $src->alphaBlending(0);
+  $src->saveAlpha(1);
+  my $red = $src->colorAllocateAlpha(255, 0, 0, 0);
+  my $transparent = $src->colorAllocateAlpha(0, 0, 0, 127);
+  $src->filledRectangle(0, 0, $w-1, $h-1, $red);
+  $src->filledRectangle(0, 0, 9, 9, $transparent);
+  my $base64 = encode_base64($src->png, '');
+
+  PDF::Reuse::prFile($file);
+  my $sheet = t::Lib::mockSheet();
+  my $element = $sheet->getRegionById(43)->getElements()->[0];
+  $element->setCustomAttr('scale=1');
+  #Embed two PNGs, to verify the object numbering supports many images in one PDF
+  Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceFormatter::public_image({ text => $base64 }, $element);
+  Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceFormatter::public_image({ text => $base64 }, $element);
+  PDF::Reuse::prEnd();
+
+  open(my $fh, '<:raw', $file) or die "open $file: $!";
+  my $pdf = do { local $/; <$fh> };
+  close($fh);
+  unlink($file);
+
+  my @smaskRefs = ($pdf =~ m{/Subtype/Image[^>]*?/SMask (\d+) 0 R}g);
+  is(scalar(@smaskRefs), 2, "Both PNG images are embedded with an /SMask reference");
+  is(scalar(my @rgb = ($pdf =~ m{/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode}g)),
+     2, "Both color planes are embedded as DCTDecode RGB images");
+  for my $smaskNr (@smaskRefs) {
+    ok($pdf =~ m{(?<![0-9])$smaskNr 0 obj\s*<<[^>]*?/ColorSpace/DeviceGray[^>]*?/Filter/FlateDecode}s,
+       "SMask object $smaskNr is a DeviceGray FlateDecode image");
+  }
+  my @names = ($pdf =~ m{/Name/(Ig\d+)}g);
+  is(scalar(@names), 2, "Both images got unique internal names");
 });
 
 done_testing();

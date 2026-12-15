@@ -23,6 +23,7 @@ use warnings;
 
 use GD;
 use MIME::Base64;
+use Compress::Zlib ();
 
 use Koha::Exceptions;
 
@@ -32,7 +33,7 @@ my $log = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Logger->get();
 sub new { my ($class, $jpgPathOrDataBase64) = @_;
   my $data = _getDataFromPathOrData($jpgPathOrDataBase64);
   my $self = bless({data => $data}, $class);
-  ($self->{width}, $self->{height}) = $self->getJpgDimensions();
+  ($self->{width}, $self->{height}) = $self->getDimensions();
   return $self;
 }
 
@@ -45,6 +46,142 @@ sub getJpgDimensions {
     my $frame = $self->_frameHeader();
     return (undef, undef) unless $frame;
     return ($frame->{width}, $frame->{height});
+}
+
+=head2 isPng
+
+Returns 1 when the data is a PNG image (signature + IHDR chunk present),
+0 otherwise.
+
+=cut
+
+sub isPng {
+    my ($self) = @_;
+    return 0 unless defined $self->data && length($self->data) > 24;
+    return (substr($self->data, 0, 8) eq "\x89PNG\r\n\x1a\n") ? 1 : 0;
+}
+
+=head2 getPngDimensions
+
+Returns the pixel dimensions from the PNG IHDR chunk, or (undef, undef)
+when the data is not a PNG.
+
+=cut
+
+sub getPngDimensions {
+    my ($self) = @_;
+    return (undef, undef) unless $self->isPng();
+    my ($width, $height) = unpack('NN', substr($self->data, 16, 8));
+    return ($width, $height);
+}
+
+=head2 getDimensions
+
+Returns the pixel dimensions of the image, regardless of whether it is a
+JPEG or a PNG.
+
+=cut
+
+sub getDimensions {
+    my ($self) = @_;
+    return $self->getPngDimensions() if $self->isPng();
+    return $self->getJpgDimensions();
+}
+
+=head2 gdImage
+
+Returns the image decoded to a GD::Image, for PNGs. The GD image is
+truecolor with the alpha channel preserved. Palette PNGs are converted to
+truecolor, keeping their (binary) transparency as per-pixel alpha.
+
+@THROWS Koha::Exceptions::BadParameter when the data is not a PNG or GD
+cannot decode it.
+
+=cut
+
+sub gdImage {
+    my ($self) = @_;
+    return $self->{gdImage} if $self->{gdImage};
+
+    unless ($self->isPng()) {
+        Koha::Exceptions::BadParameter->throw(error => __PACKAGE__."::gdImage():> data is not a valid PNG image");
+    }
+    # The second argument forces truecolor loading. Without it GD.pm drops the
+    # alpha channel of the loaded PNG depending on the global trueColor flag.
+    my $gd = GD::Image->newFromPngData($self->data, 1);
+    unless ($gd) {
+        Koha::Exceptions::BadParameter->throw(error => __PACKAGE__."::gdImage():> GD could not decode the PNG image");
+    }
+    $gd->alphaBlending(0);
+    $gd->saveAlpha(1);
+    unless ($gd->isTrueColor()) {
+        $gd = _paletteToTruecolor($gd);
+    }
+    $self->{gdImage} = $gd;
+    return $gd;
+}
+
+# GD.pm has no palette->truecolor conversion, so do it pixel by pixel.
+# Palette PNGs have at most binary transparency (the tRNS transparent index),
+# which is preserved as full transparency; every other pixel becomes opaque.
+sub _paletteToTruecolor {
+    my ($pal) = @_;
+    my ($w, $h) = $pal->getBounds();
+    my $tc = GD::Image->new($w, $h, 1);
+    $tc->alphaBlending(0);
+    $tc->saveAlpha(1);
+    my $transparentIndex = $pal->transparent();
+    for my $y (0 .. $h-1) {
+        for my $x (0 .. $w-1) {
+            my $index = $pal->getPixel($x, $y);
+            my ($r, $g, $b) = $pal->rgb($index);
+            my $alpha = (defined $transparentIndex && $index == $transparentIndex) ? 127 : 0;
+            $tc->setPixel($x, $y, $tc->colorAllocateAlpha($r, $g, $b, $alpha));
+        }
+    }
+    return $tc;
+}
+
+=head2 rgbJpeg
+
+Returns the PNG's color planes re-encoded as a JPEG (quality 90). The alpha
+channel is not composited anywhere - the RGB values of transparent pixels are
+meaningless, because the alpha is carried separately in alphaSmaskStream().
+
+=cut
+
+sub rgbJpeg {
+    my ($self, $quality) = @_;
+    $quality //= 90;
+    return $self->{rgbJpeg} if $self->{rgbJpeg};
+    my $gd = $self->gdImage();
+    $self->{rgbJpeg} = $gd->jpeg($quality);
+    return $self->{rgbJpeg};
+}
+
+=head2 alphaSmaskStream
+
+Returns the PNG's alpha channel as a Flate-compressed 8-bit grayscale
+row-major plane, ready to be used as a PDF image /SMask (0 = fully
+transparent, 255 = fully opaque). GD's alpha scale is inverted (0 = opaque,
+127 = transparent), so the values are converted.
+
+=cut
+
+sub alphaSmaskStream {
+    my ($self) = @_;
+    return $self->{alphaSmaskStream} if $self->{alphaSmaskStream};
+    my $gd = $self->gdImage();
+    my ($w, $h) = $gd->getBounds();
+    my $plane = '';
+    for my $y (0 .. $h-1) {
+        for my $x (0 .. $w-1) {
+            my $gdAlpha = $gd->alpha($gd->getPixel($x, $y)); # 0 opaque .. 127 transparent
+            $plane .= chr(255 - int($gdAlpha * 255 / 127 + 0.5));
+        }
+    }
+    $self->{alphaSmaskStream} = Compress::Zlib::compress($plane);
+    return $self->{alphaSmaskStream};
 }
 
 =head2 isJpeg

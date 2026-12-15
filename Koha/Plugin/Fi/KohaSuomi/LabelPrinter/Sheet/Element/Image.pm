@@ -32,13 +32,16 @@ use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Image;
 Validates and normalizes the image data of an Element whose data format is
 'image'.
 
-The element's data source must be a quoted base64-encoded JPEG (a static text
-selector). It is validated as a JPEG and normalized to a baseline (SOF0) JPEG
-with 72 DPI, then the element's data source is rewritten with the normalized
-base64 so the stored sheet is safe to render in all browsers.
+The element's data source must be a quoted base64-encoded JPEG or PNG (a
+static text selector). It is validated and, for JPEGs, normalized to a
+baseline (SOF0) JPEG with 72 DPI; PNGs are validated to be decodable and
+stored as-is, so their alpha channel is preserved. Then the element's data
+source is rewritten with the normalized base64 so the stored sheet is safe to
+render in all browsers.
 
 @PARAM1 Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Sheet::Element
-@THROWS Koha::Exceptions::BadParameter if the data source is not valid JPEG
+@THROWS Koha::Exceptions::BadParameter if the data source is not a valid JPEG
+or PNG image
 
 =cut
 
@@ -52,9 +55,22 @@ sub validate {
 
     my $image = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Image->new($1); # dies on bad base64
 
+    if ($image->isPng()) {
+        # PNGs are stored as-is to preserve the alpha channel. Make sure GD can
+        # actually decode it, so a corrupted image doesn't blow up at print time.
+        eval {
+            $image->gdImage();
+        };
+        if ($@) {
+            Koha::Exceptions::BadParameter->throw(error =>
+                "dataFormat 'image' got a PNG image which could not be decoded. ".$element->_exceptionId()." : $@");
+        }
+        return;
+    }
+
     unless ($image->isJpeg()) {
         Koha::Exceptions::BadParameter->throw(error =>
-            "dataFormat 'image' requires a base64-encoded JPEG image. ".$element->_exceptionId());
+            "dataFormat 'image' requires a base64-encoded JPEG or PNG image. ".$element->_exceptionId());
     }
 
     my $normalizedBase64 = encode_base64($image->normalizedData(), '');

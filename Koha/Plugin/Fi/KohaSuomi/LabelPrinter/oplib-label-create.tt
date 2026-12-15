@@ -1,8 +1,8 @@
     [% INCLUDE 'doc-head-open.inc' %]
     <title>Koha &rsaquo; Tools &rsaquo; Labels &rsaquo; Label printer</title>
     [% INCLUDE 'doc-head-close.inc' %]
-    <link rel="stylesheet" href="[% PLUGIN_PATH %]/css/labels.css">
-    <link rel="stylesheet" href="[% PLUGIN_PATH %]/css/jquery-ui-1.13.3.min.css">
+    <link rel="stylesheet" href="[% PLUGIN_PATH %]/css/labels.css?v=[% PLUGIN_VERSION %]">
+    <link rel="stylesheet" href="[% PLUGIN_PATH %]/css/jquery-ui-1.13.3.min.css?v=[% PLUGIN_VERSION %]">
 </head>
 <body id="labels_label-edit-batch" class="tools labels">
     [% INCLUDE 'header.inc' %]
@@ -253,12 +253,12 @@
         var dataFormatFunctions = [% dataFormatFunctions %];
         if (! loggedinuser.borrowernumber) alert("Logged in user is unknown. This editor doesn't work. Are you logged in with the database administrator account? Try logging in again with your own credentials.");
     </script>
-    <script src="[% PLUGIN_PATH %]/js/jquery-ui-1.13.3.min.js"></script>
-    <script src="[% PLUGIN_PATH %]/js/tinycolor.js"></script>
-    <script src="[% PLUGIN_PATH %]/js/Labels.js"></script>
-    <script src="[% PLUGIN_PATH %]/js/Labels/GUI.js"></script>
-    <script src="[% PLUGIN_PATH %]/js/Labels/PrintLabelsList.js"></script>
-    <script src="[% PLUGIN_PATH %]/js/labels_clicks.js"></script>
+    <script src="[% PLUGIN_PATH %]/js/jquery-ui-1.13.3.min.js?v=[% PLUGIN_VERSION %]"></script>
+    <script src="[% PLUGIN_PATH %]/js/tinycolor.js?v=[% PLUGIN_VERSION %]"></script>
+    <script src="[% PLUGIN_PATH %]/js/Labels.js?v=[% PLUGIN_VERSION %]"></script>
+    <script src="[% PLUGIN_PATH %]/js/Labels/GUI.js?v=[% PLUGIN_VERSION %]"></script>
+    <script src="[% PLUGIN_PATH %]/js/Labels/PrintLabelsList.js?v=[% PLUGIN_VERSION %]"></script>
+    <script src="[% PLUGIN_PATH %]/js/labels_clicks.js?v=[% PLUGIN_VERSION %]"></script>
 
 <script>
     Labels.PrintLabelsList.createFlushButton("#flushPrintLabels", function () {

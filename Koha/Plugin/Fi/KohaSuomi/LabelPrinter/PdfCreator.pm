@@ -108,7 +108,17 @@ sub create {
         }
         foreach my $region (@{$item->{regions}}) {
             $log->debug("I$i:R".$region->getId().": Creating region ".$region->getPosition->toString." ".$region->getDimensions->toString) if $log->is_debug;
-            $self->_createRegion($region, $item, $barcode);
+            try {
+                $self->_createRegion($region, $item, $barcode);
+            } catch { #Structural errors, like cloning a Region which doesn't exist. Collect the error and continue with the remaining labels.
+                my $idTag = "Error printing label for Item '$barcode'";
+                if (blessed($_) && $_->can('rethrow')) {
+                    push(@{$self->{printErrors}}, "$idTag\n".$_->{message});
+                }
+                else {
+                    push(@{$self->{printErrors}}, "$idTag\n$_");
+                }
+            };
         }
     }
 
@@ -185,13 +195,28 @@ sub printElement {
         my $text = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager::executeDataSource($element, $itemId);
         $log->debug("E".$element->getId().": Creating element ".$element->getPosition->toString." ".$element->getDimensions->toString." $text") if $log->is_debug;
         Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager::executeDataFormat($element, $text);
-    } catch { #Simply tag the Exception with the current Element and pass it upstream
+    } catch { #Collect the error. The label creation continues, so the remaining Elements and labels still get rendered.
         $log->warn("PrintElement item:'$itemId', exception:'$_'") if $log->is_warn;
         my $idTag = "Error printing label for Item '$itemId', Element data source = '".substr($element->getDataSource(), 0, 50)."' data format = '".$element->getDataFormat()."'";
-        die "$idTag\n$_" unless blessed($_) && $_->can('rethrow');
-        $_->{message} = $idTag."\n".$_->{message};
-        $_->rethrow();
+        if (blessed($_) && $_->can('rethrow')) {
+            $_->{message} = $idTag."\n".$_->{message};
+            push(@{$self->{printErrors}}, $_->{message});
+        }
+        else {
+            push(@{$self->{printErrors}}, "$idTag\n$_");
+        }
     }
+}
+
+=head2 getErrors
+
+@RETURNS ARRAYRef of the errors collected while printing the labels.
+Empty when everything went well.
+
+=cut
+
+sub getErrors {
+    return $_[0]->{printErrors} // [];
 }
 sub printGrid {
     my ($self, $sheet) = @_;

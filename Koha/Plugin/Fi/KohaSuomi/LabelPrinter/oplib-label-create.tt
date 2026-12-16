@@ -29,6 +29,17 @@
                         Please correct the faulty barcodes
                     </div>
                     [% END %]
+                    [% IF labelPrinterErrors %]
+                    <div class="alert">
+                        The following labels could not be printed. No .pdf was generated, correct the errors and print again:
+                        <br />
+                        <ul>
+                        [% FOREACH e IN labelPrinterErrors %]
+                            <li><b>[% e %]</b></li>
+                        [% END %]
+                        </ul>
+                    </div>
+                    [% END %]
                     [% IF labelPrinterError %]
                     <div class="alert">
                         Unexpected error occurred:

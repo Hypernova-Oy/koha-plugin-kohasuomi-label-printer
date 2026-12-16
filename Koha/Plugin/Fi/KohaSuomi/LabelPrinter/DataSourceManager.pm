@@ -21,6 +21,7 @@ use DateTime;
 use Class::Inspector;
 use Scalar::Util qw(blessed);
 
+use Koha::Exceptions;
 use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSource;
 use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceSelector;
 use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceFormatter;
@@ -96,11 +97,90 @@ sub executeDataSource {
 sub executeDataFormat {
     my ($element, $text) = @_;
     if ($text) {
+        $text = _applyGeneralCustomAttributes($element, $text);
         my $funcName = _getFullDataFormatFunctionName($element->getDataFormat());
         no strict 'refs';
         my $s = \&{$funcName};
         return $s->( {text => $text}, $element );
     }
+}
+
+=head2 General custom attributes
+
+Some custom attributes are not tied to a specific Data Source Formatter, but
+transform the resolved data source value before it is given to whatever
+formatter the Element uses. They are defined here, and applied by
+_applyGeneralCustomAttributes() at the single choke point where every
+Element's resolved value passes on its way to its formatter. Keys are matched
+case-insensitively against the Element's custom attribute keys, so both
+'year=1' and 'YEAR=1' trigger the same transformation.
+
+Add new general custom attributes to %generalCustomAttributes as
+'attributeName => \&transformerSub', where the transformer gets
+($element, $text) and returns the transformed text, or throws.
+
+=cut
+
+my %generalCustomAttributes = (
+    year => \&_extractYear,
+);
+
+=head3 _applyGeneralCustomAttributes
+
+Applies the Element's general custom attributes (see %generalCustomAttributes)
+to the resolved data source value. Attributes not found in the registry are
+left untouched - they belong to the specific Data Source Formatters
+(scale, center, showtext, x-scale, y-scale, ...).
+
+@PARAM1 Element
+@PARAM2 String, the resolved data source value
+@RETURNS String, the transformed value
+
+=cut
+
+sub _applyGeneralCustomAttributes {
+    my ($element, $text) = @_;
+    my $customAttr = $element->getCustomAttr();
+    return $text unless ($customAttr && scalar(%$customAttr));
+    foreach my $key (keys %$customAttr) {
+        my $transformer = $generalCustomAttributes{lc $key};
+        next unless $transformer;
+        if ($element->getDataFormat() eq 'image') {
+            Koha::Exceptions::BadParameter->throw(error =>
+                "The custom attribute '$key' cannot be used with the data format 'image'. ".
+                "Transforming the image data would corrupt it. ".$element->_exceptionId());
+        }
+        $text = $transformer->($element, $text);
+    }
+    return $text;
+}
+
+=head3 _extractYear
+
+The 'year=1' general custom attribute transformer. Keeps only the year
+component of the value, e.g. '2024-03-14' -> '2024'. The first four-digit
+group resembling a year is used, so other date formats (like '14.3.2024') work
+as well.
+
+An empty value is not an error - there is simply nothing to extract a year
+from, and the value passes through as-is. A value with no extractable year is
+an error, because silently printing the whole value instead of the year would
+be very difficult to notice.
+
+@THROWS Koha::Exceptions::BadParameter when no year can be extracted
+
+=cut
+
+sub _extractYear {
+    my ($element, $text) = @_;
+    return $text unless (defined $text && length $text);
+    my ($year) = $text =~ /(\b(?:18|19|20|21)\d{2}\b)/;
+    unless ($year) {
+        Koha::Exceptions::BadParameter->throw(error =>
+            "The custom attribute 'year=1' could not extract a year from the data source value '$text'. ".
+            $element->_exceptionId());
+    }
+    return $year;
 }
 
 sub _executeDataSourceFunction {

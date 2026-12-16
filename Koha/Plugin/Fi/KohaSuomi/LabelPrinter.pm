@@ -252,6 +252,7 @@ sub tool_step1 {
         CLASS       => $self->{'class'},
         METHOD      => scalar $self->{'cgi'}->param('method'),
         PLUGIN_PATH => $self->get_plugin_http_path(),
+        PLUGIN_VERSION => $VERSION,
         PLUGIN_DIR  => $self->bundle_path(),
         LANG        => C4::Languages::getlanguage($self->{'cgi'}),
     );
@@ -322,9 +323,19 @@ sub tool_step1 {
             my $creator = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::PdfCreator->new({margins => $margins, sheet => $sheet, file => $dir.$file});
             my $filePath = $creator->create($barcodes);
 
-            my $filePathAndName = $dir.$file;
-            sendPdf($cgi, $file, $filePathAndName, $marginsCookie, $cookie);
-            return 1;
+            my $printErrors = $creator->getErrors();
+            if (scalar(@$printErrors)) {
+                #Some labels could not be printed. Don't deliver a partial PDF, because the
+                #user might not notice the missing labels. Show the report instead and keep
+                #the barcodes in the textarea, so they can be corrected and printed again.
+                $template->param(labelPrinterErrors => $printErrors);
+                $template->param(barcodesTextArea => join("\n",@$barcodes)) if $barcodes;
+            }
+            else {
+                my $filePathAndName = $dir.$file;
+                sendPdf($cgi, $file, $filePathAndName, $marginsCookie, $cookie);
+                return 1;
+            }
 
         } catch {
             if (blessed($_) && $_->isa('Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Exceptions::Labels::UnknownItems')) {
@@ -334,6 +345,7 @@ sub tool_step1 {
             }
             else {
                 $template->param('labelPrinterError', $_);
+                $template->param(barcodesTextArea => join("\n",@$barcodes)) if $barcodes; #Keep the barcodes also when an unexpected error happens.
             }
         };
     }

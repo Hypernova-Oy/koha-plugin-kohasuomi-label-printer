@@ -26,7 +26,7 @@ use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Upgrade;
 use Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Exceptions::Labels::UnknownItems;
 
 our $DATE_UPDATED = '2025-09-05'; #PLACEHOLDER
-our $VERSION = '24.11.09';
+our $VERSION = '24.11.10';
 our $MINIMUM_VERSION = "24.11.00.000";
 
 ## Here is our metadata, some keys are required, some are optional
@@ -270,6 +270,7 @@ sub tool_step1 {
     $template->param( loggedinuserJSON  => $loggedinuserJSON );
     $template->param( dataSourceFunctions => $json->encode( Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager::getAvailableDataSourceFunctions() ) );
     $template->param( dataFormatFunctions => $json->encode( Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager::getAvailableDataFormatFunctions() ) );
+    $template->param( generalCustomAttributes => $json->encode( Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager::getAvailableGeneralCustomAttributes() ) );
     $template->param( fonts => Koha::Plugin::Fi::KohaSuomi::LabelPrinter::Fonts::getAvailableFontsNicely() );
 
     my $op = $cgi->param('op') || ''; #operation code

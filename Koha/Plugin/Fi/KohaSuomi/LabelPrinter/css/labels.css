@@ -85,6 +85,12 @@
 #sheetEditor .selectBox label {
     font-weight: bold;
 }
+#sheetEditor .selectBox select#sc_dataFormat {
+    width: 90%;
+}
+#sheetEditor .selectBox .fa-info-circle#sc_dataFormatInfo {
+    float: right;
+}
 #sheetEditor .selectBox .comment {
     background-color: white;
     border-radius: 3px;

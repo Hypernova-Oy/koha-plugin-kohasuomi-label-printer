@@ -116,14 +116,38 @@ case-insensitively against the Element's custom attribute keys, so both
 'year=1' and 'YEAR=1' trigger the same transformation.
 
 Add new general custom attributes to %generalCustomAttributes as
-'attributeName => \&transformerSub', where the transformer gets
-($element, $text) and returns the transformed text, or throws.
+'attributeName => { transformer => \&transformerSub, description => $str }',
+where the transformer gets ($element, $text) and returns the transformed text,
+or throws. The description is automatically shown in the GUI's data format
+documentation.
 
 =cut
 
 my %generalCustomAttributes = (
-    year => \&_extractYear,
+    year => {
+        transformer => \&_extractYear,
+        description => "keeps only the year of the resolved value, e.g. item.dateaccessioned ".
+                       "'2024-03-14' becomes '2024'. An empty value is not an error and stays empty. ".
+                       "A value with no extractable year aborts the printing with an error listing the failing Item.",
+    },
 );
+
+=head2 getAvailableGeneralCustomAttributes
+
+@RETURNS ARRAYRef of HASHRefs { name => $str, description => $str }, of the
+general custom attributes, sorted by name. Used to document the attributes
+in the GUI, so the documentation automatically follows this Perl-side
+definition.
+
+=cut
+
+sub getAvailableGeneralCustomAttributes {
+    my @attrs;
+    foreach my $name (sort keys %generalCustomAttributes) {
+        push(@attrs, { name => $name, description => $generalCustomAttributes{$name}->{description} });
+    }
+    return \@attrs;
+}
 
 =head3 _applyGeneralCustomAttributes
 
@@ -143,8 +167,9 @@ sub _applyGeneralCustomAttributes {
     my $customAttr = $element->getCustomAttr();
     return $text unless ($customAttr && scalar(%$customAttr));
     foreach my $key (keys %$customAttr) {
-        my $transformer = $generalCustomAttributes{lc $key};
-        next unless $transformer;
+        my $attr = $generalCustomAttributes{lc $key};
+        next unless $attr;
+        my $transformer = $attr->{transformer};
         if ($element->getDataFormat() eq 'image') {
             Koha::Exceptions::BadParameter->throw(error =>
                 "The custom attribute '$key' cannot be used with the data format 'image'. ".

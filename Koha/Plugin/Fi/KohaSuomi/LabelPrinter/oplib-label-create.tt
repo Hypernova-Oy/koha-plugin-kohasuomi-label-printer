@@ -165,7 +165,7 @@
                     <li class="selectBox">
                       <select id="sc_dataFormat">
                       </select>
-                      <i class="fa fa-info-circle" aria-hidden="true" onclick="Labels.GUI.Controls.DataFormats.showSelectedDocumentation()"></i>
+                      <i id="sc_dataFormatInfo" class="fa fa-info-circle" aria-hidden="true" onclick="$('#dataFormatDoc').toggle()"></i>
                       <div id="dataFormatDoc" class="comment">
                           [% PROCESS "$PLUGIN_DIR/includes/data-source-formatter-documentation.inc" %]
                       </div>
@@ -263,6 +263,7 @@
         var cachedSheetId = [% sheetId %];
         var dataSourceFunctions = [% dataSourceFunctions %];
         var dataFormatFunctions = [% dataFormatFunctions %];
+        var generalCustomAttributes = [% generalCustomAttributes %];
         if (! loggedinuser.borrowernumber) alert("Logged in user is unknown. This editor doesn't work. Are you logged in with the database administrator account? Try logging in again with your own credentials.");
     </script>
     <script src="[% PLUGIN_PATH %]/js/jquery-ui-1.13.3.min.js?v=[% PLUGIN_VERSION %]"></script>

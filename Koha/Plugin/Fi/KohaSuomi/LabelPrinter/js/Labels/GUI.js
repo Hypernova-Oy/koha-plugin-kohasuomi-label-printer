@@ -645,7 +645,8 @@ Labels.GUI.Controls.DataFormat = function (container, documentationContainer, pa
         return html;
     }
     this.showDocumentation = function () {
-        $(documentationContainer).html('').append(this.doc);
+        $(documentationContainer).html('').append(this.doc)
+            .append(Labels.GUI.Controls.DataFormats.getGeneralCustomAttributesDocumentation());
     }
     this.bindEvents = function () {
         this.htmlElem.click(function (event) {
@@ -658,6 +659,17 @@ Labels.GUI.Controls.DataFormat = function (container, documentationContainer, pa
     this.bindEvents();
     this.showErrors();
 }
+Labels.GUI.Controls.DataFormats.getGeneralCustomAttributesDocumentation = function () {
+    if (!(generalCustomAttributes && generalCustomAttributes instanceof Array)) {
+        return '';
+    }
+    var html = '<p class="dsfod-general">General custom attributes (usable with every data formatter):<br/>';
+    generalCustomAttributes.forEach(function (attr) {
+        html += '<b>' + attr.name + '=1</b> ' + attr.description + '<br/>';
+    });
+    html += '</p>';
+    return html;
+};
 Labels.GUI.Controls.DataFormats.showSelectedDocumentation = function () {
     var df = this.dataFormats[$("#sc_dataFormat").val()];
     if (df) {

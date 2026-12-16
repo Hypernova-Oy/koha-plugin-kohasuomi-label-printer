@@ -4,7 +4,7 @@ use Modern::Perl;
 use strict;
 use warnings;
 
-use Test::More tests => 4;
+use Test::More tests => 5;
 
 use t::Lib;
 use GD;
@@ -80,6 +80,15 @@ subtest("Scenario: non-general attributes pass through and the image formatter i
     eval { Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager::_applyGeneralCustomAttributes($img, 'QUJDRA=='); };
     ok($@, "year=1 on the image data format dies");
     like($@, qr/cannot be used with the data format 'image'/, "The error explains the image guard");
+});
+
+subtest("Scenario: the general custom attributes are introspectable for the GUI documentation", sub {
+    plan tests => 3;
+
+    my $attrs = Koha::Plugin::Fi::KohaSuomi::LabelPrinter::DataSourceManager::getAvailableGeneralCustomAttributes();
+    ok(ref($attrs) eq 'ARRAY' && scalar(@$attrs) >= 1, "General custom attributes are listed");
+    is($attrs->[0]{name}, 'year', "The 'year' attribute is listed first, with a description");
+    ok($attrs->[0]{description}, "And the description is non-empty");
 });
 
 subtest("Scenario: label errors are collected and the remaining labels are still rendered", sub {

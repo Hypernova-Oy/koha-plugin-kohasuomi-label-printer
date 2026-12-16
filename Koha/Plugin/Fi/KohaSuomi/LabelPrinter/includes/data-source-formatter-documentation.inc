@@ -15,6 +15,8 @@
         <b>showtext=1</b><br/>
         Example:<br/>
         <em>x-scale=1.0, y-scale=0.75, showtext=0</em>
+        General custom attributes (usable with every data formatter):<br/>
+        <b>year=1</b> keeps only the year of the resolved value, e.g. 'items.dateaccessioned' '2024-03-14' becomes '2024'. Empty values stay empty; a value with no extractable year aborts the printing with an error listing the failing Item.<br/>
     </span>
 </div>
 <div class="dsfod-doc" id="dsfod-barcode128">
@@ -29,6 +31,8 @@
         <b>showtext=1</b><br/>
         Example:<br/>
         <em>x-scale=1.0, y-scale=0.75, showtext=0</em>
+        General custom attributes (usable with every data formatter):<br/>
+        <b>year=1</b> keeps only the year of the resolved value, e.g. 'items.dateaccessioned' '2024-03-14' becomes '2024'. Empty values stay empty; a value with no extractable year aborts the printing with an error listing the failing Item.<br/>
     </span>
 </div>
 <div class="dsfod-doc" id="dsfod-barcodeEAN13">
@@ -43,6 +47,8 @@
         <b>showtext=1</b><br/>
         Example:<br/>
         <em>x-scale=1.0, y-scale=0.75, showtext=0</em>
+        General custom attributes (usable with every data formatter):<br/>
+        <b>year=1</b> keeps only the year of the resolved value, e.g. 'items.dateaccessioned' '2024-03-14' becomes '2024'. Empty values stay empty; a value with no extractable year aborts the printing with an error listing the failing Item.<br/>
     </span>
 </div>
 <div class="dsfod-doc" id="dsfod-barcodeEAN13checksum">
@@ -57,6 +63,8 @@
         <b>showtext=1</b><br/>
         Example:<br/>
         <em>x-scale=1.0, y-scale=0.75, showtext=0</em>
+        General custom attributes (usable with every data formatter):<br/>
+        <b>year=1</b> keeps only the year of the resolved value, e.g. 'items.dateaccessioned' '2024-03-14' becomes '2024'. Empty values stay empty; a value with no extractable year aborts the printing with an error listing the failing Item.<br/>
     </span>
 </div>
 <div class="dsfod-doc" id="dsfod-oneLiner">
@@ -65,6 +73,8 @@
         Prints the given data elements as one line, removing characters that wouldn't fit to the given width.<br/>
         Custom attributes:<br/>
         <b>center=1</b><br/>
+        General custom attributes (usable with every data formatter):<br/>
+        <b>year=1</b> keeps only the year of the resolved value, e.g. 'items.dateaccessioned' '2024-03-14' becomes '2024'. Empty values stay empty; a value with no extractable year aborts the printing with an error listing the failing Item.<br/>
     </span>
 </div>
 <div class="dsfod-doc" id="dsfod-oneLinerShrinkText">
@@ -72,6 +82,8 @@
     <span class="comment">
         Prints the given data elements as one line, shrinking the text by a maximum of 50% of the original size,
         removing characters that still wouldn't fit to the given width.
+        General custom attributes (usable with every data formatter):<br/>
+        <b>year=1</b> keeps only the year of the resolved value, e.g. 'items.dateaccessioned' '2024-03-14' becomes '2024'. Empty values stay empty; a value with no extractable year aborts the printing with an error listing the failing Item.<br/>
     </span>
 </div>
 <div class="dsfod-doc" id="dsfod-twoLiner">
@@ -80,6 +92,8 @@
         Tries to print the given data elements as one line.<br/>
         If that fails, formatter splits the text to two lines,
         removing characters that still wouldn't fit to the given width.
+        General custom attributes (usable with every data formatter):<br/>
+        <b>year=1</b> keeps only the year of the resolved value, e.g. 'items.dateaccessioned' '2024-03-14' becomes '2024'. Empty values stay empty; a value with no extractable year aborts the printing with an error listing the failing Item.<br/>
     </span>
 </div>
 <div class="dsfod-doc" id="dsfod-twoLinerShrink">
@@ -88,6 +102,8 @@
         Tries to print the given data elements as one line.<br/>
         If that fails, shrinks the font size by a maximum 30% and splits the text to two lines,
         removing characters that still wouldn't fit to the given width.
+        General custom attributes (usable with every data formatter):<br/>
+        <b>year=1</b> keeps only the year of the resolved value, e.g. 'items.dateaccessioned' '2024-03-14' becomes '2024'. Empty values stay empty; a value with no extractable year aborts the printing with an error listing the failing Item.<br/>
     </span>
 </div>
 <div class="dsfod-doc" id="dsfod-image">

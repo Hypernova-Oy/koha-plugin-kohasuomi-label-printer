@@ -427,6 +427,9 @@ Labels.GUI.Controls.displayElementControls = function (element) {
     if (element.dataFormat) {
         $("#sc_dataFormat").val( element.dataFormat );
         $("#sc_dataFormat").siblings(".comment").html('');
+        //Show the data format documentation of the newly selected Element, instead of
+        //leaving the documentation pane empty until the user touches the select.
+        Labels.GUI.Controls.DataFormats.showSelectedDocumentation();
     }
     else {
         $("#sc_dataFormat").val("");
@@ -655,6 +658,12 @@ Labels.GUI.Controls.DataFormat = function (container, documentationContainer, pa
     this.bindEvents();
     this.showErrors();
 }
+Labels.GUI.Controls.DataFormats.showSelectedDocumentation = function () {
+    var df = this.dataFormats[$("#sc_dataFormat").val()];
+    if (df) {
+        df.showDocumentation();
+    }
+};
 Labels.GUI.Controls.DataFormats.initialized = false;
 Labels.GUI.Controls.DataFormats.init = function () {
     var container = $("#sc_dataFormat");
@@ -663,6 +672,11 @@ Labels.GUI.Controls.DataFormats.init = function () {
         var docs = Labels.GUI.Controls.DataFormats.getDocumentation(documentationContainer);
         var funcs = Labels.GUI.Controls.DataFormats.getDefinedFunctions();
         Labels.GUI.Controls.DataFormats.createDataFormats(container, documentationContainer, docs, funcs);
+        //Show the documentation of the currently selected data format whenever the
+        //select changes, not just when an option in the dropdown list is clicked.
+        $("#sc_dataFormat").change(function(){
+            Labels.GUI.Controls.DataFormats.showSelectedDocumentation();
+        });
         Labels.GUI.Controls.DataFormats.initialized = true;
     }
 }

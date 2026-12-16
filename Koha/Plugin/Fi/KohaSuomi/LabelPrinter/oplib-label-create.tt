@@ -165,6 +165,7 @@
                     <li class="selectBox">
                       <select id="sc_dataFormat">
                       </select>
+                      <i class="fa fa-info-circle" aria-hidden="true" onclick="Labels.GUI.Controls.DataFormats.showSelectedDocumentation()"></i>
                       <div id="dataFormatDoc" class="comment">
                           [% PROCESS "$PLUGIN_DIR/includes/data-source-formatter-documentation.inc" %]
                       </div>
